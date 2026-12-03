@@ -52,7 +52,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.example.data.model.ChannelDto
 import com.example.data.model.ContentItemDto
+import com.example.ui.animations.RevealType
+import com.example.ui.animations.aosReveal
 import com.example.ui.theme.GoldVip
 import com.example.ui.theme.TealAccent
 import com.example.ui.theme.TextPrimary
@@ -267,6 +272,10 @@ fun PlayerHeaderSection(
     onReplyClick: () -> Unit = {},
     onForwardClick: () -> Unit = {},
     onSwipeDownFullscreen: () -> Unit = {},
+    isChannelSubscribed: Boolean = false,
+    channelSubscribersCount: Int = content.channelSubscribersCount,
+    onChannelClick: (String) -> Unit = {},
+    onSubscribeClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -558,6 +567,99 @@ fun PlayerHeaderSection(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // =========================================================================
+            // 📺 YouTube-Style Channel Strip (Logo, Name, Verified, Subscribers, Subscribe)
+            // =========================================================================
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .aosReveal(RevealType.FADE_UP, index = 1),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onChannelClick(content.channelSlug) }
+                        .padding(vertical = 2.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF1A2234))
+                    ) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(content.effectiveChannelLogo)
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = content.channelName,
+                            modifier = Modifier.fillMaxSize().clip(CircleShape)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = content.channelName,
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (content.isChannelVerified) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = "Verified",
+                                    tint = TealAccent,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "${ChannelDto.formatMetricCount(channelSubscribersCount.toLong())} subscribers • ${content.uploadDateDisplay}",
+                            color = Color(0xFF8E95A5),
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (isChannelSubscribed) Color(0xFF222B3D) else Color.White,
+                    border = if (isChannelSubscribed) BorderStroke(0.8.dp, Color(0xFF334155)) else null,
+                    modifier = Modifier
+                        .height(32.dp)
+                        .clickable { onSubscribeClick() }
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isChannelSubscribed) "Subscribed" else "Subscribe",
+                            color = if (isChannelSubscribed) Color.White else Color.Black,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

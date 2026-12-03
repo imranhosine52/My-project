@@ -291,8 +291,6 @@ fun TopNavigationBar(
     categories: List<String>,
     selectedCategoryIndex: Int,
     onCategorySelected: (Int) -> Unit,
-    liveOnlineFormatted: String = "1",
-    onLiveAnalyticsClick: () -> Unit = {},
     onSearchClick: () -> Unit = {},
     onVoiceSearchClick: () -> Unit = {},
     onVipClick: () -> Unit = {},
@@ -317,17 +315,6 @@ fun TopNavigationBar(
         }
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "top_bar_pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_alpha"
-    )
-
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -349,33 +336,6 @@ fun TopNavigationBar(
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF092015))
-                    .border(0.8.dp, Color(0xFF00E676).copy(alpha = 0.6f), RoundedCornerShape(14.dp))
-                    .clickable { onLiveAnalyticsClick() }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.5.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF00E676).copy(alpha = pulseAlpha))
-                )
-
-                Text(
-                    text = "$liveOnlineFormatted Live",
-                    color = Color(0xFF00E676),
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Spacer(modifier = Modifier.width(6.dp))
-
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -791,8 +751,21 @@ fun PlayDramaFlixBottomNav(
             for (tab in BottomNavTab.entries) {
                 val isSelected = (tab == selectedTab)
 
-                val iconTint = if (isSelected) Color(0xFFFFFFFF) else Color(0xFF8E95A5)
-                val textColor = if (isSelected) Color(0xFFFFFFFF) else Color(0xFF8E95A5)
+                val iconTint by animateColorAsState(
+                    targetValue = if (isSelected) Color(0xFFFFFFFF) else Color(0xFF8E95A5),
+                    animationSpec = tween(220),
+                    label = "bottom_nav_tint"
+                )
+                val textColor by animateColorAsState(
+                    targetValue = if (isSelected) Color(0xFF00E5FF) else Color(0xFF8E95A5),
+                    animationSpec = tween(220),
+                    label = "bottom_nav_text"
+                )
+                val iconScale by animateFloatAsState(
+                    targetValue = if (isSelected) 1.15f else 1.0f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                    label = "bottom_nav_icon_scale"
+                )
 
                 Box(
                     modifier = Modifier
@@ -804,9 +777,23 @@ fun PlayDramaFlixBottomNav(
                         ) { onTabSelected(tab) },
                     contentAlignment = Alignment.Center
                 ) {
+                    if (isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .width(22.dp)
+                                .height(2.5.dp)
+                                .clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp))
+                                .background(Color(0xFF00E5FF))
+                        )
+                    }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = iconScale
+                            scaleY = iconScale
+                        }
                     ) {
                         Box(
                             modifier = Modifier.size(24.dp),
@@ -822,9 +809,11 @@ fun PlayDramaFlixBottomNav(
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
-                                // ২. Short TV
-                                BottomNavTab.SHORT_TV -> {
-                                    ShortTvCustomStackedIcon(
+                                // ২. Series
+                                BottomNavTab.SERIES -> {
+                                    Icon(
+                                        imageVector = if (isSelected) Icons.Default.Tv else Icons.Outlined.Tv,
+                                        contentDescription = "Series",
                                         tint = iconTint,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -890,7 +879,7 @@ fun PlayDramaFlixBottomNav(
 
                         Text(
                             text = when (tab) {
-                                BottomNavTab.SHORT_TV -> "Short"
+                                BottomNavTab.SERIES -> "Series"
                                 else -> tab.label
                             },
                             color = textColor,

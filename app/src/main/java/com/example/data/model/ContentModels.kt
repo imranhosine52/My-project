@@ -45,7 +45,16 @@ data class ContentItemDto(
     @Json(name = "synopsis") val customSynopsis: String? = null,
     @Json(name = "is_featured") val isFeatured: Boolean = false,
     @Json(name = "is_recent") val isRecent: Boolean = false,
-    @Json(name = "is_hot") val isHot: Boolean = false
+    @Json(name = "is_hot") val isHot: Boolean = false,
+    @Json(name = "created_at") val createdAt: String? = null,
+    @Json(name = "upload_date") val rawUploadDate: String? = null,
+    @Json(name = "channel_id") val rawChannelId: Any? = null,
+    @Json(name = "channel_name") val rawChannelName: String? = null,
+    @Json(name = "channel_slug") val rawChannelSlug: String? = null,
+    @Json(name = "channel_logo") val channelLogo: String? = null,
+    @Json(name = "channel_verified") val channelVerified: Boolean = true,
+    @Json(name = "channel_subscribers_count") val channelSubscribersCount: Int = 0,
+    @Json(name = "channel") val channel: ChannelDto? = null
 ) {
     val id: String get() = rawId?.toString() ?: slug
 
@@ -120,6 +129,15 @@ data class ContentItemDto(
 
     val isBanglaDub: Boolean get() = dubBadge.contains("Bangla", true) || dubBadge.contains("Bengali", true)
     val isHindiDub: Boolean get() = dubBadge.contains("Hindi", true)
+
+    val channelId: Int get() = channel?.id ?: (rawChannelId as? Number)?.toInt() ?: rawChannelId?.toString()?.toIntOrNull() ?: 1
+    val channelName: String get() = channel?.name ?: rawChannelName?.takeIf { it.isNotBlank() } ?: "PlayDramaFlix Official"
+    val channelSlug: String get() = channel?.slug ?: rawChannelSlug?.takeIf { it.isNotBlank() } ?: "playdramaflix-official"
+    val effectiveChannelLogo: String get() = channel?.logoUrl ?: channelLogo?.takeIf { it.isNotBlank() } ?: "https://ui-avatars.com/api/?name=" + channelName.replace(" ", "+") + "&background=00C9A7&color=090A0F&bold=true&size=256"
+    val isChannelVerified: Boolean get() = channel?.isVerified ?: channelVerified
+    val channelSubscribersFormatted: String get() = ChannelDto.formatMetricCount((channel?.subscribersCount ?: channelSubscribersCount).toLong())
+    val uploadDateDisplay: String get() = rawUploadDate?.takeIf { it.isNotBlank() } ?: createdAt?.take(10) ?: "Recent"
+    val formattedViewsCount: String get() = ChannelDto.formatMetricCount(numericViews)
 
     val synopsis: String
         get() = description?.takeIf { it.isNotBlank() } ?: customSynopsis ?: metaDescription ?: "Watch full episodes in HD on PlayDramaFlix."

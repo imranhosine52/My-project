@@ -27,7 +27,7 @@ import java.util.Locale
 
 enum class BottomNavTab(val label: String) {
     HOME("Home"),
-    SHORT_TV("Short"),
+    SERIES("Series"),
     GALLERY("Gallery"),
     DOWNLOADS("Downloads"),
     ME("Me")
@@ -142,13 +142,6 @@ data class ActivityUiState(
     val errorMessage: String? = null
 )
 
-data class PublicLiveAnalyticsUiState(
-    val isLoading: Boolean = false,
-    val liveOnlineCount: Int = 1,
-    val liveData: PublicLiveAnalyticsResponse? = null,
-    val errorMessage: String? = null
-)
-
 class DramaFlixViewModel(
     val repository: PlayDramaFlixRepository
 ) : ViewModel() {
@@ -177,11 +170,6 @@ class DramaFlixViewModel(
     private val _activityUiState = MutableStateFlow(ActivityUiState())
     val activityUiState: StateFlow<ActivityUiState> = _activityUiState.asStateFlow()
 
-    private val _liveAnalyticsState = MutableStateFlow(PublicLiveAnalyticsUiState())
-    val liveAnalyticsState: StateFlow<PublicLiveAnalyticsUiState> = _liveAnalyticsState.asStateFlow()
-
-    private var liveAnalyticsPollingJob: Job? = null
-
     private val _authUiState = MutableStateFlow(
         AuthUiState(
             isLoggedIn = repository.isUserLoggedIn(),
@@ -193,6 +181,53 @@ class DramaFlixViewModel(
 
     private var watchlistObserverJob: Job? = null
 
+    private val _subscribedChannels = MutableStateFlow<Map<Int, Boolean>>(emptyMap())
+    val subscribedChannels: StateFlow<Map<Int, Boolean>> = _subscribedChannels.asStateFlow()
+
+    private val _channelSubCounts = MutableStateFlow<Map<Int, Int>>(emptyMap())
+    val channelSubCounts: StateFlow<Map<Int, Int>> = _channelSubCounts.asStateFlow()
+
+    fun syncChannelSubscriptionState(channelId: Int, isSubscribed: Boolean, count: Int) {
+        _subscribedChannels.update { it + (channelId to isSubscribed) }
+        _channelSubCounts.update { it + (channelId to count) }
+    }
+
+    fun toggleChannelSubscribe(channelId: Int, fallbackCount: Int, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        val currentSub = _subscribedChannels.value[channelId] ?: false
+        val currentCount = _channelSubCounts.value[channelId] ?: fallbackCount
+        val nextSub = !currentSub
+        val nextCount = if (nextSub) currentCount + 1 else maxOf(0, currentCount - 1)
+
+        _subscribedChannels.update { it + (channelId to nextSub) }
+        _channelSubCounts.update { it + (channelId to nextCount) }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val res = ApiClient.apiService.toggleChannelSubscribe(ChannelSubscribeRequest(channelId))
+                if (res.isSuccessful && res.body() != null) {
+                    val body = res.body()!!
+                    _subscribedChannels.update { it + (channelId to body.isSubscribed) }
+                    _channelSubCounts.update { it + (channelId to body.subscribersCount) }
+                    withContext(Dispatchers.Main) {
+                        onResult(true, body.message ?: "Updated")
+                    }
+                } else {
+                    _subscribedChannels.update { it + (channelId to currentSub) }
+                    _channelSubCounts.update { it + (channelId to currentCount) }
+                    withContext(Dispatchers.Main) {
+                        onResult(false, "Please log in to subscribe.")
+                    }
+                }
+            } catch (e: Exception) {
+                _subscribedChannels.update { it + (channelId to currentSub) }
+                _channelSubCounts.update { it + (channelId to currentCount) }
+                withContext(Dispatchers.Main) {
+                    onResult(false, e.localizedMessage ?: "Network error")
+                }
+            }
+        }
+    }
+
     init {
         loadHomeContent(forceRefresh = false)
         loadVipSubscriptionPlans()
@@ -203,55 +238,6 @@ class DramaFlixViewModel(
         loadRemoteAdsConfig()
         loadNotifications()
         loadUserActivity()
-        // 🎯 অপ্টিমাইজড: init ব্লকে অবিরাম ৩ সেকেন্ড পোলিং বন্ধ করে একবারের স্ন্যাপশট কল রাখা হয়েছে
-        fetchPublicLiveAnalytics(isInitial = false)
-    }
-
-    /**
-     * ⏱️ রিয়েল-টাইম লাইভ অ্যানালিটিক্স পোলিং লুপ (Lifecycle-Aware)
-     */
-    fun startLiveAnalyticsPolling(intervalMs: Long = 3000L) {
-        if (liveAnalyticsPollingJob?.isActive == true) return
-
-        liveAnalyticsPollingJob = viewModelScope.launch(Dispatchers.IO) {
-            while (isActive) {
-                fetchPublicLiveAnalytics(isInitial = false)
-                delay(intervalMs)
-            }
-        }
-    }
-
-    fun stopLiveAnalyticsPolling() {
-        liveAnalyticsPollingJob?.cancel()
-        liveAnalyticsPollingJob = null
-    }
-
-    fun fetchPublicLiveAnalytics(isInitial: Boolean = false) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (isInitial && _liveAnalyticsState.value.liveData == null) {
-                _liveAnalyticsState.update { it.copy(isLoading = true, errorMessage = null) }
-            }
-
-            try {
-                val response = ApiClient.apiService.getPublicLiveAnalytics()
-                if (response.isSuccessful && response.body() != null) {
-                    val body = response.body()!!
-                    _liveAnalyticsState.update {
-                        it.copy(
-                            isLoading = false,
-                            liveOnlineCount = maxOf(1, body.liveOnlineCount),
-                            liveData = body,
-                            errorMessage = null
-                        )
-                    }
-                } else {
-                    _liveAnalyticsState.update { it.copy(isLoading = false) }
-                }
-            } catch (e: Exception) {
-                Log.w("DramaFlixViewModel", "Live analytics ping notice: ${e.message}")
-                _liveAnalyticsState.update { it.copy(isLoading = false) }
-            }
-        }
     }
 
     private fun parseNumericId(item: ContentItemDto): Long {
@@ -1472,7 +1458,6 @@ class DramaFlixViewModel(
 
     override fun onCleared() {
         super.onCleared()
-        stopLiveAnalyticsPolling()
     }
 }
 

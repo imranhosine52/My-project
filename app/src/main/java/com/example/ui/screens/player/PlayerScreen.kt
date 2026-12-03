@@ -95,6 +95,7 @@ import com.example.data.model.CustomVideoAdDto
 import com.example.data.model.DramaApiComment
 import com.example.data.model.EpisodeDto
 import com.example.ui.components.AuthBottomSheetDialog
+import com.example.ui.components.DynamicAmbientBackground
 import com.example.ui.components.CustomVideoAdDialog
 import com.example.ui.components.DownloadResourceSheet
 import com.example.ui.components.GlassEpisodeUnlockCard
@@ -191,6 +192,7 @@ fun PlayerScreen(
     onNavigateToVip: () -> Unit,
     onRelatedDramaClick: (String) -> Unit,
     onNavigateToDownloads: () -> Unit = {},
+    onNavigateToChannel: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -206,6 +208,8 @@ fun PlayerScreen(
     val playerState by viewModel.playerUiState.collectAsStateWithLifecycle()
     val authState by viewModel.authUiState.collectAsStateWithLifecycle()
     val homeState by viewModel.homeUiState.collectAsStateWithLifecycle()
+    val subscribedChannels by viewModel.subscribedChannels.collectAsStateWithLifecycle()
+    val channelSubCounts by viewModel.channelSubCounts.collectAsStateWithLifecycle()
 
     val isUserLoggedIn = authState.isLoggedIn
     val isUserVip = playerState.isVip ||
@@ -1123,14 +1127,17 @@ fun PlayerScreen(
                 }
 
                 // =============================================================
-                // 🔄 Portrait Mode: Tabs & Content
+                // 🔄 Portrait Mode: Tabs & Content with Dynamic Ambient Background
                 // =============================================================
                 if (!isAnyFullscreen) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .background(Color(0xFF0C0F15))
+                    ) {
+                    DynamicAmbientBackground(
+                        imageUrl = content.posterUrl ?: content.bannerUrl,
+                        fallbackColor = Color(0xFF0C0F15)
                     ) {
                         if (selectedThreadParentComment != null) {
                             CommentRepliesThreadView(
@@ -1344,7 +1351,7 @@ fun PlayerScreen(
                                             state = mainScrollListState,
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .background(Color(0xFF0C0F15))
+                                                .background(Color.Transparent)
                                                 .pointerInput(selectedTabIndex) {
                                                     var totalDragX = 0f
                                                     detectHorizontalDragGestures(
@@ -1368,6 +1375,18 @@ fun PlayerScreen(
                                                 PlayerHeaderSection(
                                                     content = content,
                                                     shortTitle = cleanShortTitle,
+                                                    isChannelSubscribed = subscribedChannels[content.channelId] ?: (content.channel?.isSubscribed ?: false),
+                                                    channelSubscribersCount = channelSubCounts[content.channelId] ?: content.channelSubscribersCount,
+                                                    onChannelClick = { chSlug -> onNavigateToChannel(chSlug) },
+                                                    onSubscribeClick = {
+                                                        if (!isUserLoggedIn) {
+                                                            showAuthSheet = true
+                                                        } else {
+                                                            viewModel.toggleChannelSubscribe(content.channelId, content.channelSubscribersCount) { _, msg ->
+                                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                            }
+                                                        }
+                                                    },
                                                     viewsCount = if (isCurrentDramaLoaded) playerState.viewsCount else content.viewsCount,
                                                     likesCount = if (isCurrentDramaLoaded) playerState.likesCount.toLong() else 0L,
                                                     isLiked = isCurrentDramaLoaded && playerState.isLiked,
@@ -1453,6 +1472,7 @@ fun PlayerScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }

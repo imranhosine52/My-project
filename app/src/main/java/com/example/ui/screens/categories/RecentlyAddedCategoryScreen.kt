@@ -15,6 +15,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.example.ui.components.YouTubeSeriesCard
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -63,6 +65,7 @@ fun RecentlyAddedCategoryScreen(
     items: List<ContentItemDto>,
     statusBarTop: Dp,
     onNavigateToPlayer: (String) -> Unit,
+    onNavigateToChannel: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // 🎯 রিফ্রেশ সিড (কার্ডগুলোর অবস্থান প্রতিবার ডায়নামিক রোটেট হওয়ার জন্য)
@@ -99,7 +102,7 @@ fun RecentlyAddedCategoryScreen(
         LazyColumn(
             modifier = modifier
                 .fillMaxSize()
-                .background(HomeBackgroundDark),
+                .background(Color.Transparent),
             contentPadding = PaddingValues(
                 top = statusBarTop + 84.dp,
                 bottom = 70.dp
@@ -160,28 +163,16 @@ fun RecentlyAddedCategoryScreen(
             }
 
             // =========================================================================
-            // 🔲 ৩. ৪-কলাম কম্প্যাক্ট ড্রামা গ্রিড
+            // 📺 ৩. YouTube-Style Latest Feed Cards (Poster + Channel Logo + Views + Date)
             // =========================================================================
-            items(gridChunks.size) { rowIndex ->
-                val rowDramas = gridChunks[rowIndex]
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    rowDramas.forEach { drama ->
-                        Box(modifier = Modifier.weight(1f)) {
-                            CompactDesktopNewCard(
-                                drama = drama,
-                                onClick = { onNavigateToPlayer(drama.slug) }
-                            )
-                        }
-                    }
-                    repeat(4 - rowDramas.size) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
+            itemsIndexed(items, key = { _, drama -> "latest_yt_${drama.slug}" }) { index, drama ->
+                YouTubeSeriesCard(
+                    drama = drama,
+                    index = index,
+                    onClick = { onNavigateToPlayer(drama.slug) },
+                    onChannelClick = { chSlug -> onNavigateToChannel(chSlug) },
+                    modifier = Modifier.padding(horizontal = 10.dp)
+                )
             }
         }
     }

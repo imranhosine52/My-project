@@ -125,6 +125,7 @@ dependencies {
   
   // 🖼️ Image Loader
   implementation(libs.coil.compose)
+    implementation(libs.androidx.palette)
   
   // 🎬 ExoPlayer Media3 (Full MP4, MKV, DASH & HLS Support)
   implementation(libs.androidx.media3.exoplayer)

@@ -11,6 +11,36 @@ import retrofit2.http.*
 interface PlayDramaFlixApiService {
 
     // =========================================================================
+    // =========================================================================
+    // 📺 ০. YouTube-Style Channel API
+    // =========================================================================
+
+    @GET("channels")
+    suspend fun getChannels(
+        @Query("q") query: String? = null,
+        @Query("page") page: Int? = 1,
+        @Query("limit") limit: Int? = 30
+    ): Response<ChannelListResponse>
+
+    @GET("channels/{idOrSlug}")
+    suspend fun getChannelProfile(
+        @Path("idOrSlug") idOrSlug: String,
+        @Query("user_id") userId: Any? = null
+    ): Response<ChannelProfileResponse>
+
+    @GET("channels/{idOrSlug}/series")
+    suspend fun getChannelSeries(
+        @Path("idOrSlug") idOrSlug: String,
+        @Query("sort") sort: String? = "latest",
+        @Query("page") page: Int? = 1,
+        @Query("limit") limit: Int? = 20
+    ): Response<ContentResponse>
+
+    @POST("channels/subscribe")
+    suspend fun toggleChannelSubscribe(
+        @Body request: ChannelSubscribeRequest
+    ): Response<ChannelSubscribeResponse>
+
     // 🎬 ১. কন্টেন্ট ফিড ও ড্রামা স্ট্রিমিং ডেটা
     // =========================================================================
 
@@ -169,9 +199,6 @@ interface PlayDramaFlixApiService {
     // =========================================================================
     // 📊 ৮. অ্যানালিটিক্স ও ইউজার অ্যাক্টিভিটি
     // =========================================================================
-
-    @GET("analytics/public-live")
-    suspend fun getPublicLiveAnalytics(): Response<PublicLiveAnalyticsResponse>
 
     @GET("activity")
     suspend fun getUserActivity(

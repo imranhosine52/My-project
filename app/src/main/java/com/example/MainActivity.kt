@@ -96,6 +96,8 @@ sealed class Screen {
     ) : Screen()
     object Downloads : Screen()
     object CommunityChat : Screen()
+    data class SeriesHub(val initialTabIndex: Int = 0) : Screen()
+    data class ChannelProfile(val channelSlugOrId: String) : Screen()
     data class NotFound(val message: String? = null) : Screen()
 }
 
@@ -511,11 +513,8 @@ private fun MainAppContent(
 
     val resolveTabForScreen: (Screen) -> BottomNavTab = { screen ->
         when (screen) {
-            is Screen.Home -> {
-                if (screen.category.equals("Short TV", ignoreCase = true)) BottomNavTab.SHORT_TV
-                else BottomNavTab.HOME
-            }
-            is Screen.ShortsPlayer -> BottomNavTab.SHORT_TV
+            is Screen.Home -> BottomNavTab.HOME
+            is Screen.SeriesHub -> BottomNavTab.SERIES
             is Screen.LocalGallery -> BottomNavTab.GALLERY
             is Screen.Downloads -> BottomNavTab.DOWNLOADS
             is Screen.Profile -> BottomNavTab.ME
@@ -525,7 +524,7 @@ private fun MainAppContent(
 
     var selectedTab by remember {
         mutableStateOf(
-            if (!pendingNotificationSlug.isNullOrBlank() && (pendingNotificationIsShorts || pendingNotificationSlug.contains("shorts", ignoreCase = true))) BottomNavTab.SHORT_TV
+            if (!pendingNotificationSlug.isNullOrBlank() && (pendingNotificationIsShorts || pendingNotificationSlug.contains("shorts", ignoreCase = true))) BottomNavTab.SERIES
             else BottomNavTab.HOME
         )
     }
@@ -557,7 +556,7 @@ private fun MainAppContent(
         if (currentScreen != newScreen) {
             if (newScreen is Screen.Vip || newScreen is Screen.Profile || newScreen is Screen.Home ||
                 newScreen is Screen.NotFound || newScreen is Screen.Downloads || newScreen is Screen.LocalGallery ||
-                newScreen is Screen.LocalAudioPlayer) {
+                newScreen is Screen.LocalAudioPlayer || newScreen is Screen.ChannelProfile) {
                 activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
 
@@ -577,7 +576,7 @@ private fun MainAppContent(
             }
 
             val isExempted = newScreen is Screen.LocalPlayer || currentScreen is Screen.LocalPlayer ||
-                    newScreen is Screen.LocalAudioPlayer || currentScreen is Screen.LocalAudioPlayer ||
+                    newScreen is Screen.LocalAudioPlayer || newScreen is Screen.ChannelProfile || currentScreen is Screen.LocalAudioPlayer ||
                     newScreen is Screen.Downloads || newScreen is Screen.LocalGallery
 
             if (isExempted) {
@@ -615,7 +614,7 @@ private fun MainAppContent(
 
             val isShorts = forceShorts || targetDrama?.isShorts == true || cleanSlug.contains("shorts", ignoreCase = true)
             if (isShorts) {
-                navigateTo(Screen.ShortsPlayer(cleanSlug, sourceSubTab), BottomNavTab.SHORT_TV)
+                navigateTo(Screen.ShortsPlayer(cleanSlug, sourceSubTab), BottomNavTab.SERIES)
             } else {
                 // যে ট্যাবে ছিল সেই ট্যাব অক্ষুণ্ণ রেখে প্লেয়ার ওপেন হবে
                 navigateTo(Screen.Player(cleanSlug), selectedTab)
@@ -692,7 +691,9 @@ private fun MainAppContent(
         handleBackNavigation()
     }
 
-    val shouldHideBottomNav = currentScreen is Screen.Player ||
+    var isBottomBarVisible by remember { mutableStateOf(true) }
+
+    val shouldHideBottomNav = !isBottomBarVisible || currentScreen is Screen.Player ||
             currentScreen is Screen.ShortsPlayer ||
             currentScreen is Screen.LocalPlayer ||
             currentScreen is Screen.LocalAudioPlayer ||
@@ -709,7 +710,11 @@ private fun MainAppContent(
         Scaffold(
             modifier = Modifier.fillMaxSize().background(BackgroundDark),
             bottomBar = {
-                if (!shouldHideBottomNav) {
+                AnimatedVisibility(
+                    visible = !shouldHideBottomNav,
+                    enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(220)) + fadeIn(tween(180)),
+                    exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(220)) + fadeOut(tween(180))
+                ) {
                     PlayDramaFlixBottomNav(
                         selectedTab = selectedTab,
                         onTabSelected = { tab ->
@@ -719,10 +724,8 @@ private fun MainAppContent(
                                         HomeNavHelper.activeCategory = "Home"
                                         navigateTo(Screen.Home(category = "Home"), tab)
                                     }
-                                    BottomNavTab.SHORT_TV -> {
-                                        HomeNavHelper.activeSubTab = null
-                                        HomeNavHelper.activeCategory = "Short TV"
-                                        navigateTo(Screen.Home(category = "Short TV"), tab)
+                                    BottomNavTab.SERIES -> {
+                                        navigateTo(Screen.SeriesHub(), tab)
                                     }
                                     BottomNavTab.GALLERY -> navigateTo(Screen.LocalGallery, tab)
                                     BottomNavTab.DOWNLOADS -> navigateTo(Screen.Downloads, tab)
@@ -737,20 +740,30 @@ private fun MainAppContent(
             AnimatedContent(
                 targetState = currentScreen,
                 transitionSpec = {
-                    fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) togetherWith
-                            fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing))
+                    (fadeIn(animationSpec = tween(240, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.96f, animationSpec = tween(240))) togetherWith
+                            (fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)) + scaleOut(targetScale = 0.96f, animationSpec = tween(180)))
                 },
                 label = "screen_transition"
             ) { targetScreen ->
                 Box(modifier = Modifier.fillMaxSize()) {
                     when (targetScreen) {
+                        is Screen.SeriesHub -> {
+                            com.example.ui.screens.series.SeriesHubScreen(
+                                viewModel = viewModel,
+                                initialTabIndex = targetScreen.initialTabIndex,
+                                onNavigateToPlayer = { slug -> openDramaDirect(slug, false) }
+                            )
+                        }
                         is Screen.Home -> {
                             HomeScreen(
                                 viewModel = viewModel,
                                 initialCategory = targetScreen.category,
                                 onNavigateToPlayer = { slug -> openDramaDirect(slug, false) },
                                 onNavigateToVip = { navigateTo(Screen.Vip, null) },
-                                onNavigateToSearch = { navigateTo(Screen.Search, null) }
+                                onNavigateToSearch = { navigateTo(Screen.Search, null) },
+                                onNavigateToChannel = { chSlug -> navigateTo(Screen.ChannelProfile(chSlug), null) },
+                                onNavigateToShorts = { navigateTo(Screen.SeriesHub(initialTabIndex = 2), BottomNavTab.SERIES) },
+                                onScrollDirectionChanged = { isScrollingDown -> isBottomBarVisible = !isScrollingDown }
                             )
                         }
                         is Screen.ShortsPlayer -> {
@@ -768,7 +781,8 @@ private fun MainAppContent(
                                 onBackClick = { handleBackNavigation() },
                                 onNavigateToVip = { navigateTo(Screen.Vip, null) },
                                 onRelatedDramaClick = { newSlug -> openDramaDirect(newSlug, false) },
-                                onNavigateToDownloads = { navigateTo(Screen.Downloads, BottomNavTab.DOWNLOADS) }
+                                onNavigateToDownloads = { navigateTo(Screen.Downloads, BottomNavTab.DOWNLOADS) },
+                                onNavigateToChannel = { chSlug -> navigateTo(Screen.ChannelProfile(chSlug), null) }
                             )
                         }
                         is Screen.Search -> {
@@ -828,8 +842,7 @@ private fun MainAppContent(
                                 },
                                 onNavigateToShorts = {
                                     HomeNavHelper.activeSubTab = null
-                                    HomeNavHelper.activeCategory = "Short TV"
-                                    navigateTo(Screen.Home(category = "Short TV"), BottomNavTab.SHORT_TV)
+                                    navigateTo(Screen.SeriesHub(initialTabIndex = 2), BottomNavTab.SERIES)
                                 },
                                 onNavigateToDownloads = {
                                     navigateTo(Screen.Downloads, BottomNavTab.DOWNLOADS)
@@ -858,6 +871,15 @@ private fun MainAppContent(
                                 onPlayDownloadedVideo = { localVideoItem ->
                                     navigateTo(Screen.LocalPlayer(localVideoItem), null)
                                 }
+                            )
+                        }
+                        is Screen.ChannelProfile -> {
+                            com.example.ui.screens.channel.ChannelProfileScreen(
+                                channelSlugOrId = targetScreen.channelSlugOrId,
+                                viewModel = viewModel,
+                                onBackClick = { handleBackNavigation() },
+                                onSeriesClick = { slug -> openDramaDirect(slug, false) },
+                                onRequireLogin = { viewModel.showAuthDialog(true) }
                             )
                         }
                         is Screen.CommunityChat -> {

@@ -128,8 +128,8 @@ fun GlobalFloatingAudioWidget(
             AnimatedContent(
                 targetState = isExpanded,
                 transitionSpec = {
-                    fadeIn(animationSpec = tween(250, easing = FastOutSlowInEasing)) togetherWith
-                            fadeOut(animationSpec = tween(200, easing = FastOutSlowInEasing))
+                    (fadeIn(tween(240, easing = FastOutSlowInEasing)) + scaleIn(initialScale = 0.90f, animationSpec = tween(240))) togetherWith
+                            (fadeOut(tween(180, easing = FastOutSlowInEasing)) + scaleOut(targetScale = 0.90f, animationSpec = tween(180)))
                 },
                 label = "mini_player_state"
             ) { expanded ->

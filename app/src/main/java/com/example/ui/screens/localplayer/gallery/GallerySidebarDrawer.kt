@@ -28,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.animations.RevealType
+import com.example.ui.animations.aosReveal
 
 // 🎨 প্রিমিয়াম ফ্রস্টেড গ্লাস ও লাক্সারি ডার্ক কালার প্যালেট
 private val DrawerDarkBg = Color(0xFF090D16)
@@ -171,7 +173,8 @@ fun GallerySidebarDrawerContent(
                 iconTint = OrangeVibrant,
                 badgeText = "AUDIO",
                 badgeColor = OrangeVibrant,
-                onClick = onOpenMusic
+                onClick = onOpenMusic,
+                modifier = Modifier.aosReveal(RevealType.FADE_RIGHT, index = 0)
             )
 
             // =============================================================
@@ -184,7 +187,8 @@ fun GallerySidebarDrawerContent(
                 iconTint = GoldAccent,
                 badgeText = null,
                 badgeColor = GoldAccent,
-                onClick = onOpenStarred
+                onClick = onOpenStarred,
+                modifier = Modifier.aosReveal(RevealType.FADE_RIGHT, index = 1)
             )
 
             // =============================================================
@@ -197,7 +201,8 @@ fun GallerySidebarDrawerContent(
                 iconTint = CyanElectric,
                 badgeText = "LOCKED",
                 badgeColor = CyanElectric,
-                onClick = onOpenSafeFolder
+                onClick = onOpenSafeFolder,
+                modifier = Modifier.aosReveal(RevealType.FADE_RIGHT, index = 2)
             )
 
             // =============================================================
@@ -210,7 +215,8 @@ fun GallerySidebarDrawerContent(
                 iconTint = DangerNeonRed,
                 badgeText = "TRASH",
                 badgeColor = DangerNeonRed,
-                onClick = onOpenTrash
+                onClick = onOpenTrash,
+                modifier = Modifier.aosReveal(RevealType.FADE_RIGHT, index = 3)
             )
 
             Spacer(modifier = Modifier.weight(1f))

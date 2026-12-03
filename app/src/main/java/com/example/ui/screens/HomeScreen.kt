@@ -31,6 +31,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.TopNavigationBar
+import com.example.ui.components.DynamicAmbientBackground
+import com.example.ui.animations.HomeFeedSkeletonLoader
 import com.example.ui.screens.categories.*
 import com.example.ui.screens.profile.components.VersionScannerDialog
 import com.example.ui.theme.*
@@ -47,6 +49,9 @@ fun HomeScreen(
     onNavigateToPlayer: (String) -> Unit,
     onNavigateToVip: () -> Unit,
     onNavigateToSearch: () -> Unit,
+    onNavigateToChannel: (String) -> Unit = {},
+    onNavigateToShorts: () -> Unit = {},
+    onScrollDirectionChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -54,49 +59,22 @@ fun HomeScreen(
     val homeState by viewModel.homeUiState.collectAsStateWithLifecycle()
     val authState by viewModel.authUiState.collectAsStateWithLifecycle()
 
-    // 🟢 রিয়েল-টাইম লাইভ অ্যানালিটিক্স পর্যবেক্ষণ
-    val liveAnalyticsState by viewModel.liveAnalyticsState.collectAsStateWithLifecycle()
-    var showGlobalAnalyticsScreen by remember { mutableStateOf(false) }
-
     var isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullToRefreshState()
 
     var showVersionScannerDialog by remember { mutableStateOf(false) }
     val installedVersion = remember { viewModel.getInstalledAppVersion() }
 
-    // ⚡ অ্যানালিটিক্স ড্যাশবোর্ড ওপেন থাকলে প্রতি ৩ সেকেন্ডে পোলিং চলবে, বন্ধ হলে পোলিং থেমে যাবে
-    LaunchedEffect(showGlobalAnalyticsScreen) {
-        if (showGlobalAnalyticsScreen) {
-            viewModel.fetchPublicLiveAnalytics(isInitial = true)
-            viewModel.startLiveAnalyticsPolling(intervalMs = 3000L) // 🎯 ঠিক ৩ সেকেন্ড পর পর ফ্রেশ ডেটা আনবে
-        } else {
-            viewModel.stopLiveAnalyticsPolling() // 🎯 ড্যাশবোর্ড বন্ধ করলে অহেতুক পোলিং বন্ধ থাকবে
-        }
-    }
-
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshVipStatusAndProfile()
-        viewModel.fetchPublicLiveAnalytics(isInitial = false) // অ্যাপে ফিরে আসার সাথে সাথে লাইভ কাউন্টার আপডেট
-    }
-
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
-        if (showGlobalAnalyticsScreen) {
-            viewModel.stopLiveAnalyticsPolling()
-        }
     }
 
     val categories = remember {
         listOf(
-            "Home",        // 0
-            "New",         // 1
-            "Popular",     // 2
-            "Short TV",    // 3
-            "Series",      // 4
-            "Anime",       // 5
-            "Movies",      // 6
-            "Bangla Dub",  // 7
-            "Hindi Dub",   // 8
-            "All Series"   // 9
+            "For You",     // 0 (AI Ranked Main Feed)
+            "Anime",       // 1 (Anime Series)
+            "Music",       // 2 (Music & OST Feed)
+            "Post"         // 3 (Community / User Posts Feed)
         )
     }
 
@@ -105,25 +83,9 @@ fun HomeScreen(
         if (directIndex != -1) return directIndex
 
         return when {
-            target.equals("Shorts Drama", ignoreCase = true) || 
-            target.equals("Short TV", ignoreCase = true) || 
-            target.equals("Shorts", ignoreCase = true) -> categories.indexOf("Short TV")
-
-            target.equals("Recently Added", ignoreCase = true) || 
-            target.equals("New", ignoreCase = true) -> categories.indexOf("New")
-
-            target.equals("Popular Series", ignoreCase = true) || 
-            target.equals("Popular", ignoreCase = true) -> categories.indexOf("Popular")
-
-            target.equals("Drama Series", ignoreCase = true) || 
-            target.equals("Series", ignoreCase = true) -> categories.indexOf("Series")
-
-            target.equals("Anime Series", ignoreCase = true) || 
-            target.equals("Anime", ignoreCase = true) -> categories.indexOf("Anime")
-
-            target.equals("All", ignoreCase = true) || 
-            target.equals("All Series", ignoreCase = true) -> categories.indexOf("All Series")
-
+            target.equals("Anime", ignoreCase = true) || target.equals("Anime Series", ignoreCase = true) -> 1
+            target.equals("Music", ignoreCase = true) || target.equals("OST", ignoreCase = true) -> 2
+            target.equals("Post", ignoreCase = true) || target.equals("Posts", ignoreCase = true) -> 3
             else -> 0
         }
     }
@@ -139,8 +101,8 @@ fun HomeScreen(
 
     // 📊 অ্যানালিটিক্স স্ক্রিন ট্র্যাকার
     LaunchedEffect(categoryPagerState.currentPage) {
-        val activeCategory = categories.getOrElse(categoryPagerState.currentPage) { "Home" }
-        val screenLabel = if (activeCategory == "Home") "Home Screen" else "Category: $activeCategory"
+        val activeCategory = categories.getOrElse(categoryPagerState.currentPage) { "For You" }
+        val screenLabel = if (activeCategory == "For You" || activeCategory == "Home") "Home Screen" else "Category: $activeCategory"
         val numericUserId = authState.userProfile?.id?.filter { it.isDigit() }?.toIntOrNull()
         AppAnalyticsTracker.trackScreen(context, screenLabel, numericUserId)
     }
@@ -181,22 +143,15 @@ fun HomeScreen(
         }
     }
 
+    DynamicAmbientBackground(
+        imageUrl = homeState.spotlightDramas.firstOrNull()?.posterUrl,
+        fallbackColor = BackgroundDark
+    ) {
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(BackgroundDark)
+        modifier = modifier.fillMaxSize()
     ) {
         if (homeState.isLoading && !isRefreshing && homeState.popularDramas.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(
-                    color = TealAccent,
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.size(40.dp)
-                )
-            }
+            HomeFeedSkeletonLoader(modifier = Modifier.fillMaxSize())
         } else {
             val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
@@ -207,7 +162,6 @@ fun HomeScreen(
                         isRefreshing = true
                         viewModel.loadHomeContent(forceRefresh = true)
                         viewModel.refreshVipStatusAndProfile()
-                        viewModel.fetchPublicLiveAnalytics(isInitial = false)
                         delay(500)
                         isRefreshing = false
                     }
@@ -234,14 +188,17 @@ fun HomeScreen(
                                 scaleY = pageScale
                             }
                     ) {
-                        when (categories.getOrElse(page) { "Home" }) {
-                            "Home" -> MainHomeFeedTab(
+                        when (categories.getOrElse(page) { "For You" }) {
+                            "For You", "Home" -> MainHomeFeedTab(
                                 homeState = homeState,
                                 isVip = authState.isVip,
                                 statusBarTop = compactTopMargin,
                                 onNavigateToPlayer = onNavigateToPlayer,
                                 onNavigateToVip = onNavigateToVip,
                                 onNavigateToSearch = onNavigateToSearch,
+                                onNavigateToChannel = onNavigateToChannel,
+                                onScrollDirectionChanged = onScrollDirectionChanged,
+                                onNavigateToShorts = onNavigateToShorts,
                                 onSelectCategoryTab = { index ->
                                     coroutineScope.launch {
                                         categoryPagerState.animateScrollToPage(
@@ -252,10 +209,11 @@ fun HomeScreen(
                                 }
                             )
 
-                            "New" -> RecentlyAddedCategoryScreen(
+                            "Post", "New" -> RecentlyAddedCategoryScreen(
                                 items = homeState.recentlyAdded,
                                 statusBarTop = compactTopMargin,
-                                onNavigateToPlayer = onNavigateToPlayer
+                                onNavigateToPlayer = onNavigateToPlayer,
+                                onNavigateToChannel = onNavigateToChannel
                             )
 
                             "Popular" -> PopularSeriesCategoryScreen(
@@ -281,6 +239,19 @@ fun HomeScreen(
                                 statusBarTop = compactTopMargin,
                                 onNavigateToPlayer = onNavigateToPlayer
                             )
+
+                            "Music" -> {
+                                val musicItems = remember(homeState.popularDramas) {
+                                    homeState.popularDramas.filter { 
+                                        it.type.equals("music", true) || it.categories.any { c -> c.contains("music", true) || c.contains("ost", true) } 
+                                    }.ifEmpty { homeState.popularDramas.take(15) }
+                                }
+                                com.example.ui.screens.categories.AllTitlesCategoryScreen(
+                                    items = musicItems,
+                                    statusBarTop = compactTopMargin,
+                                    onNavigateToPlayer = onNavigateToPlayer
+                                )
+                            }
 
                             "Movies" -> MoviesCategoryScreen(
                                 items = homeState.movieContent,
@@ -322,42 +293,11 @@ fun HomeScreen(
                         )
                     }
                 },
-                liveOnlineFormatted = liveAnalyticsState.liveData?.formattedLiveCount ?: liveAnalyticsState.liveOnlineCount.toString(),
-                onLiveAnalyticsClick = {
-                    showGlobalAnalyticsScreen = true
-                },
                 onSearchClick = onNavigateToSearch,
                 onVoiceSearchClick = { startVoiceSearch() },
                 onVipClick = onNavigateToVip,
                 onUpdateCheckClick = { showVersionScannerDialog = true },
                 modifier = Modifier.align(Alignment.TopCenter)
-            )
-        }
-
-        // =========================================================================
-        // 📊 YouTube Studio স্টাইলের গ্লোবাল অ্যানালিটিক্স ফুল-স্ক্রিন স্লাইড-ইন
-        // =========================================================================
-        AnimatedVisibility(
-            visible = showGlobalAnalyticsScreen,
-            enter = slideInVertically(
-                initialOffsetY = { fullHeight -> fullHeight },
-                animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing)
-            ) + fadeIn(animationSpec = tween(250)),
-            exit = slideOutVertically(
-                targetOffsetY = { fullHeight -> fullHeight },
-                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
-            ) + fadeOut(animationSpec = tween(200))
-        ) {
-            BackHandler { showGlobalAnalyticsScreen = false }
-
-            GlobalAnalyticsScreen(
-                analyticsData = liveAnalyticsState.liveData,
-                isLoading = liveAnalyticsState.isLoading,
-                onClose = { showGlobalAnalyticsScreen = false },
-                onPostClick = { dramaSlug ->
-                    showGlobalAnalyticsScreen = false
-                    onNavigateToPlayer(dramaSlug)
-                }
             )
         }
 
@@ -370,4 +310,5 @@ fun HomeScreen(
             )
         }
     }
+}
 }
